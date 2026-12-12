@@ -1,0 +1,2317 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>BoxScan AI — Smart Box Inventory, QR Labels & Voice Batch Scanner</title>
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#090d16',
+            panel: '#0f172a',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- QR Generator, Code-128 Barcode Generator & html5-qrcode Scanner -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" defer></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(51, 65, 85, 0.55);
+    }
+    .studio-glow {
+      box-shadow: 0 0 42px -12px rgba(16, 185, 129, 0.25);
+    }
+    /* Ensure html5-qrcode internal video fits smoothly inside viewfinder */
+    #html5qr-mount video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+      border-radius: 0 !important;
+    }
+    #html5qr-mount > div:first-child {
+      width: 100% !important;
+      height: 100% !important;
+      border: none !important;
+    }
+    #html5qr-mount img[alt="Info icon"],
+    #html5qr-mount > div:nth-child(2) {
+      display: none !important;
+    }
+    @media print {
+      body * { visibility: hidden !important; }
+      #printable-sticker, #printable-sticker * { visibility: visible !important; }
+      #printable-sticker {
+        position: fixed !important;
+        inset: 0 !important;
+        margin: auto !important;
+        width: 380px !important;
+        height: fit-content !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: 3px solid #000000 !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-24 selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- ========================================================= -->
+  <!-- TOP STICKY STUDIO HEADER                                  -->
+  <!-- ========================================================= -->
+  <header class="sticky top-0 z-40 glass-card border-b border-slate-800/80 px-3 sm:px-4 py-2.5">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+      <!-- Brand + AI Status -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/20 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="font-extrabold text-base sm:text-lg tracking-tight text-white">BoxScan <span class="text-emerald-400">AI</span></span>
+            <span id="ai-engine-badge" class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+              AI Standby
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate hidden sm:block">Batch Video AI • External QR/Barcodes • Voice Co-Pilot</p>
+        </div>
+      </div>
+
+      <!-- Voice Toggles + Active Box Switcher + Export index.html Button -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Spoken Audio Out Toggle -->
+        <button id="btn-voice-out" onclick="toggleVoiceOut()" title="Toggle Spoken Audio Descriptions" class="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <span class="hidden md:inline" id="voice-out-label">Voice Out</span>
+        </button>
+
+        <!-- Hands-Free Voice Commands Toggle -->
+        <button id="btn-voice-cmd" onclick="toggleVoiceCommands()" title="Toggle Hands-Free Voice Commands" class="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 transition">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+          </svg>
+          <span class="hidden md:inline" id="voice-cmd-label">Voice Cmd</span>
+        </button>
+
+        <!-- Target Box Switcher -->
+        <button onclick="openBoxSwitcherModal()" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700/90 rounded-xl px-2.5 py-1.5 transition text-left">
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-slate-400 font-bold leading-none">Box</div>
+            <div id="header-active-box-id" class="font-mono text-xs sm:text-sm font-extrabold text-emerald-400 leading-tight">BOX-101</div>
+          </div>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <!-- Quick Download Standalone index.html & Deploy Guide -->
+        <button onclick="downloadStandaloneApp(); openModal('modal-deploy');" title="Export index.html for GitHub Pages / Capacitor" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-emerald-400 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Floating Toast Stack -->
+  <div id="toast-stack" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- ========================================================= -->
+  <!-- MAIN VIEWPORT                                             -->
+  <!-- ========================================================= -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-4 pt-3.5 space-y-4">
+
+    <!-- ======================================================= -->
+    <!-- TAB 1: SCAN & BATCH                                     -->
+    <!-- ======================================================= -->
+    <section id="tab-scan" class="space-y-3.5">
+
+      <!-- Scanner Mode Switcher: AI Video & Batch vs External QR/Barcode -->
+      <div class="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-900/95 border border-slate-800">
+        <button id="subtab-vision" onclick="setScannerSubMode('vision')" class="py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span>AI Video & Batch</span>
+        </button>
+        <button id="subtab-qr" onclick="setScannerSubMode('qr')" class="py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 text-slate-400 hover:text-white transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+          </svg>
+          <span>QR & Barcode Stickers</span>
+        </button>
+      </div>
+
+      <!-- Voice Command Status Strip (Shown when Voice Cmd is toggled or heard) -->
+      <div id="voice-cmd-bar" class="hidden glass-card rounded-2xl px-3.5 py-2 border border-sky-500/35 flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="voice-pulse-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping shrink-0"></span>
+          <span id="voice-cmd-status" class="text-sky-200 font-semibold truncate">Listening for commands: "snap batch", "keep item", "mark eliminate", "next box", "tag as lamp"...</span>
+        </div>
+        <button onclick="toggleVoiceCommands()" class="text-[11px] font-bold text-slate-400 hover:text-white shrink-0">Stop</button>
+      </div>
+
+      <!-- HERO VIEWFINDER CARD -->
+      <div class="relative rounded-3xl overflow-hidden bg-slate-950 border border-slate-800 studio-glow aspect-[4/3] sm:aspect-video flex items-center justify-center">
+        <!-- Live Video Element for AI Object Detection -->
+        <video id="camera-video" playsinline muted autoplay class="w-full h-full object-cover hidden"></video>
+
+        <!-- html5-qrcode Dedicated Container for Pre-Made QR & Barcode Stickers -->
+        <div id="html5qr-mount" class="hidden w-full h-full"></div>
+
+        <!-- Photo / Snap Fallback Layer -->
+        <img id="camera-photo-layer" class="w-full h-full object-contain hidden bg-slate-900" alt="Box contents frame" crossorigin="anonymous" />
+
+        <!-- Interactive Bounding Box Canvas -->
+        <canvas id="vision-canvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
+
+        <!-- IDLE LAUNCHPAD -->
+        <div id="camera-idle-screen" class="absolute inset-0 flex flex-col items-center justify-center p-5 sm:p-7 text-center bg-gradient-to-b from-slate-900/95 via-slate-950/95 to-slate-950">
+          <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400 mb-3">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+
+          <h2 class="text-lg sm:text-xl font-extrabold text-white tracking-tight mb-1">Batch Video AI & Sticker Scanner</h2>
+          <p class="text-xs sm:text-sm text-slate-400 max-w-md mb-4">
+            Start live video to auto-detect items, snap a batch frame to tap-and-pin missed items, or scan pre-made QR/barcode stickers.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-center gap-2.5 w-full max-w-md">
+            <button onclick="startCamera()" class="flex-1 min-w-[170px] py-3.5 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition active:scale-95">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Start Live Camera</span>
+            </button>
+
+            <label class="flex-1 min-w-[170px] py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-sm cursor-pointer flex items-center justify-center gap-2 transition active:scale-95">
+              <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>Snap / Upload Photo</span>
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoFileInput(event)" />
+            </label>
+          </div>
+
+          <div id="camera-error-banner" class="hidden mt-3 max-w-md w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3.5 py-2.5 text-left text-xs text-amber-200">
+            <div class="font-bold text-amber-300 mb-0.5" id="camera-error-title">Camera Access Notice</div>
+            <div id="camera-error-detail" class="text-amber-100/90 leading-relaxed"></div>
+          </div>
+
+          <button onclick="loadSampleBoxFrame()" class="mt-3 text-xs font-semibold text-emerald-400 hover:text-emerald-300 underline underline-offset-4">
+            Load sample photo to test batch & tap-to-pin →
+          </button>
+        </div>
+
+        <!-- ACTIVE TOP HUD -->
+        <div id="camera-hud-top" class="hidden absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+          <div class="flex items-center gap-2 bg-slate-950/85 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700/80 pointer-events-auto">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="hud-mode-text" class="text-xs font-mono font-bold text-white">LIVE AI VISION</span>
+          </div>
+
+          <div class="flex items-center gap-1.5 pointer-events-auto">
+            <button id="btn-stream-toggle" onclick="toggleBatchStream()" class="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-950/85 text-sky-300 border border-sky-500/40 hover:border-sky-400 transition">
+              Auto-Collect: OFF
+            </button>
+            <button onclick="flipCamera()" class="p-2 rounded-full bg-slate-950/85 hover:bg-slate-800 text-slate-200 border border-slate-700" title="Flip Camera">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+            <button onclick="stopCamera()" class="p-2 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white shadow-lg" title="Stop Camera">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- ACTIVE BOTTOM HUD -->
+        <div id="camera-hud-bottom" class="hidden absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
+          <button id="btn-snap-batch" onclick="openSnapBatchModal()" class="flex-1 py-3 px-4 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl shadow-sky-500/30 flex items-center justify-center gap-2 transition active:scale-95">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+            </svg>
+            <span>Snap Frame & Pin Items</span>
+          </button>
+
+          <button id="btn-quick-tag" onclick="openQuickTagModal()" class="py-3 px-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl shadow-amber-500/25 flex items-center justify-center gap-1.5 transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Tag Item</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- LIVE AI DETECTIONS & EXTERNAL CODE BAR -->
+      <div class="glass-card rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">Detected Objects</span>
+            <span id="detected-count-pill" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+          </div>
+          <button onclick="stageAllVisibleDetections()" class="text-xs font-bold text-sky-400 hover:text-sky-300">
+            + Stage All Visible
+          </button>
+        </div>
+
+        <div id="detected-chips-container" class="flex flex-wrap gap-2 min-h-[34px] items-center">
+          <span class="text-xs text-slate-400">Start camera or snap a photo to detect items, or enter/bind an existing sticker code below.</span>
+        </div>
+
+        <form onsubmit="handleManualCodeEntry(event)" class="pt-2.5 border-t border-slate-800/80 flex gap-2">
+          <input type="text" id="manual-code-input" placeholder="Type or scan external QR / barcode (e.g. EXT-501, UPC-12345)..." class="flex-1 bg-slate-950/90 border border-slate-700/80 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 font-bold text-xs sm:text-sm border border-slate-700 transition">
+            Lookup / Bind
+          </button>
+        </form>
+      </div>
+
+      <!-- BATCH STAGING QUEUE -->
+      <div class="glass-card rounded-3xl p-4 border-2 border-sky-500/35 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+            <h3 class="text-sm sm:text-base font-extrabold text-white">Batch Staging Queue</h3>
+            <span id="staging-badge" class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">0 items</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openAddManualRowModal()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
+              + Add Row
+            </button>
+            <button id="btn-clear-staging" onclick="clearStagingQueue()" class="hidden text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-800 transition">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <p id="staging-empty-hint" class="text-xs text-slate-400 leading-relaxed">
+          Collect items via <strong class="text-sky-300">Snap Frame & Pin Items</strong>, <strong class="text-sky-300">Auto-Collect</strong>, external QR/barcode stickers, or voice commands, assign <span class="text-emerald-400 font-semibold">Keep</span>, <span class="text-amber-300 font-semibold">Donate</span>, or <span class="text-rose-400 font-semibold">Eliminate</span>, and commit the entire batch at once.
+        </p>
+
+        <div id="staging-list" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+
+        <div id="staging-footer" class="hidden pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          <div class="flex items-center gap-1.5 text-xs text-slate-400">
+            <span>Batch triage:</span>
+            <button onclick="bulkSetStagingDecision('keep')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">Keep</button>
+            <button onclick="bulkSetStagingDecision('donate')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">Donate</button>
+            <button onclick="bulkSetStagingDecision('eliminate')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">Eliminate</button>
+          </div>
+          <button id="btn-commit-staging" onclick="commitStagingToBox()" class="py-3 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition active:scale-95">
+            Save Batch to BOX-101
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- TAB 2: MY BOXES & QR/BARCODE LABELS                     -->
+    <!-- ======================================================= -->
+    <section id="tab-boxes" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-extrabold text-white">Boxes & Sticker Labels</h2>
+          <p class="text-xs text-slate-400">Print QR + Code-128 stickers, manage external sticker bindings, or inspect box contents.</p>
+        </div>
+        <button onclick="openCreateBoxModal()" class="py-2.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 flex items-center gap-1.5 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>New Box</span>
+        </button>
+      </div>
+
+      <div class="relative">
+        <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input type="text" id="box-search-input" oninput="renderBoxesView()" placeholder="Search boxes, locations, external codes, or items..." class="w-full bg-slate-900/90 border border-slate-800 rounded-2xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+      </div>
+
+      <div id="boxes-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+      <!-- Bound External QR & Barcode Stickers Registry -->
+      <div class="glass-card rounded-3xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-white">Bound External QR & Barcode Stickers</h3>
+          <span id="external-codes-count" class="font-mono text-xs px-2 py-0.5 rounded-full bg-slate-800 text-sky-300">0</span>
+        </div>
+        <div id="external-codes-list" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================= -->
+    <!-- TAB 3: DECLUTTER & EXPORT                               -->
+    <!-- ======================================================= -->
+    <section id="tab-declutter" class="hidden space-y-4">
+      <div class="grid grid-cols-4 gap-2">
+        <button onclick="setDeclutterFilter('all')" class="glass-card rounded-2xl p-3 text-left border border-slate-700 hover:border-slate-500 transition">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">All</div>
+          <div id="count-all" class="text-xl sm:text-2xl font-black font-mono text-white mt-0.5">0</div>
+        </button>
+        <button onclick="setDeclutterFilter('keep')" class="glass-card rounded-2xl p-3 text-left border border-emerald-500/30 hover:border-emerald-400 transition">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Keep</div>
+          <div id="count-keep" class="text-xl sm:text-2xl font-black font-mono text-emerald-300 mt-0.5">0</div>
+        </button>
+        <button onclick="setDeclutterFilter('donate')" class="glass-card rounded-2xl p-3 text-left border border-amber-500/30 hover:border-amber-400 transition">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Donate</div>
+          <div id="count-donate" class="text-xl sm:text-2xl font-black font-mono text-amber-300 mt-0.5">0</div>
+        </button>
+        <button onclick="setDeclutterFilter('eliminate')" class="glass-card rounded-2xl p-3 text-left border border-rose-500/30 hover:border-rose-400 transition">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-rose-400">Eliminate</div>
+          <div id="count-eliminate" class="text-xl sm:text-2xl font-black font-mono text-rose-300 mt-0.5">0</div>
+        </button>
+      </div>
+
+      <!-- Search, Import & Export Bar -->
+      <div class="glass-card rounded-2xl p-3.5 space-y-3">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input type="text" id="declutter-search" oninput="renderDeclutterView()" placeholder="Filter items by name, box, or decision..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          <select id="declutter-decision-select" onchange="renderDeclutterView()" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="all">All Decisions</option>
+            <option value="eliminate">Eliminate Only</option>
+            <option value="donate">Donate / Sell Only</option>
+            <option value="keep">Keep Only</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="exportCSV()" class="px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold hover:bg-sky-500/25">Export CSV</button>
+            <label class="px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold cursor-pointer hover:bg-sky-500/25">
+              Import CSV
+              <input type="file" accept=".csv,text/csv" class="hidden" onchange="importCSV(event)" />
+            </label>
+            <button onclick="exportJSON()" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold hover:bg-emerald-500/25">Backup JSON</button>
+            <label class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-semibold cursor-pointer hover:bg-slate-700">
+              Restore JSON
+              <input type="file" accept=".json,application/json" class="hidden" onchange="importJSON(event)" />
+            </label>
+          </div>
+          <button onclick="resetAllData()" class="text-rose-400 hover:text-rose-300 font-semibold underline">
+            Reset Data
+          </button>
+        </div>
+      </div>
+
+      <div id="declutter-items-list" class="space-y-2"></div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- BOTTOM 3-TAB NAVIGATION BAR                               -->
+  <!-- ========================================================= -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 glass-card border-t border-slate-800/90 px-3 py-2">
+    <div class="max-w-lg mx-auto grid grid-cols-3 gap-1.5">
+      <button onclick="switchTab('scan')" id="nav-scan" class="flex flex-col items-center justify-center py-2 rounded-2xl bg-emerald-500/15 text-emerald-400 font-extrabold text-xs transition">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>Scan & Batch</span>
+      </button>
+
+      <button onclick="switchTab('boxes')" id="nav-boxes" class="flex flex-col items-center justify-center py-2 rounded-2xl text-slate-400 hover:text-white font-semibold text-xs transition">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+        <span>My Boxes</span>
+      </button>
+
+      <button onclick="switchTab('declutter')" id="nav-declutter" class="flex flex-col items-center justify-center py-2 rounded-2xl text-slate-400 hover:text-white font-semibold text-xs transition">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+        </svg>
+        <span>Declutter & Export</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: BIND UNRECOGNIZED EXTERNAL QR / BARCODE STICKER    -->
+  <!-- ========================================================= -->
+  <div id="modal-bind-code" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Pre-Made Sticker Detected</span>
+          <h3 id="bind-code-value" class="font-mono text-lg font-black text-white">EXT-CODE</h3>
+        </div>
+        <button onclick="closeModal('modal-bind-code')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-400">
+        This QR or barcode sticker isn't assigned yet. Bind it permanently as a <strong class="text-white">Box Label</strong> or as an <strong class="text-white">Item</strong>:
+      </p>
+
+      <!-- Bind Target Type Toggle -->
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-950 border border-slate-800">
+        <button type="button" id="bind-type-box" onclick="setBindType('box')" class="py-2 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950">
+          Assign as Box
+        </button>
+        <button type="button" id="bind-type-item" onclick="setBindType('item')" class="py-2 rounded-xl text-xs font-bold text-slate-400">
+          Assign as Item
+        </button>
+      </div>
+
+      <form onsubmit="saveExternalCodeBinding(event)" class="space-y-3">
+        <!-- Box Binding Fields -->
+        <div id="bind-fields-box" class="space-y-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Box Name *</label>
+            <input type="text" id="bind-box-name" placeholder="e.g. Garage Bins, Winter Gear..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Location</label>
+            <input type="text" id="bind-box-location" placeholder="e.g. Basement Rack 2" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white" />
+          </div>
+        </div>
+
+        <!-- Item Binding Fields -->
+        <div id="bind-fields-item" class="hidden space-y-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Item Name *</label>
+            <input type="text" id="bind-item-name" placeholder="e.g. Cordless Drill, HDMI Cable..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1">Qty</label>
+              <input type="number" id="bind-item-qty" value="1" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1">Triage</label>
+              <select id="bind-item-decision" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+                <option value="keep">Keep</option>
+                <option value="donate">Donate</option>
+                <option value="eliminate">Eliminate</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeModal('modal-bind-code')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold text-sm">Cancel</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm">Save & Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: SNAP BATCH FRAME & TAP-TO-PIN                      -->
+  <!-- ========================================================= -->
+  <div id="modal-snap-batch" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-end sm:items-center justify-center p-2 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-2xl p-4 sm:p-5 space-y-3 shadow-2xl max-h-[94vh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+          <h3 class="font-extrabold text-white text-base">Batch Frame & Tap-to-Pin</h3>
+        </div>
+        <button onclick="closeModal('modal-snap-batch')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-300 shrink-0">
+        AI found <strong id="snap-detected-num" class="text-emerald-400">0</strong> items. <strong class="text-amber-300">Tap any missed item on the photo</strong> to pin a number and type its name.
+      </p>
+
+      <div class="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-700 aspect-video shrink-0 flex items-center justify-center">
+        <canvas id="snap-batch-canvas" class="w-full h-full object-contain cursor-crosshair"></canvas>
+      </div>
+
+      <form id="pin-entry-form" onsubmit="confirmPinItem(event)" class="hidden bg-amber-500/10 border border-amber-500/40 rounded-2xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+        <span class="text-xs font-extrabold text-amber-300 shrink-0">Pin Name:</span>
+        <input type="text" id="pin-name-input" placeholder="e.g. Extension Cord, Winter Hat..." class="flex-1 min-w-[140px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400" />
+        <input type="number" id="pin-qty-input" value="1" min="1" class="w-16 bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white text-center font-mono" />
+        <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs">Pin</button>
+        <button type="button" onclick="cancelPinEntry()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs">✕</button>
+      </form>
+
+      <div id="snap-captured-list" class="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[90px]"></div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800 shrink-0">
+        <button onclick="closeModal('modal-snap-batch')" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs sm:text-sm">Cancel</button>
+        <button onclick="commitSnapToStaging()" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs sm:text-sm">
+          Stage <span id="snap-ready-count">0</span> Items →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: QUICK TAG SINGLE ITEM                              -->
+  <!-- ========================================================= -->
+  <div id="modal-quick-tag" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-white text-base">Tag Unidentified Item</h3>
+        <button onclick="closeModal('modal-quick-tag')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 aspect-video flex items-center justify-center">
+        <img id="quick-tag-thumb" class="w-full h-full object-contain" alt="Frame snapshot" />
+      </div>
+      <form onsubmit="saveQuickTagItem(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Item Name *</label>
+          <input type="text" id="quick-tag-name" required placeholder="e.g. Soldering Iron, Tape Roll..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Qty</label>
+            <input type="number" id="quick-tag-qty" value="1" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Triage</label>
+            <select id="quick-tag-decision" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+              <option value="keep">Keep</option>
+              <option value="donate">Donate</option>
+              <option value="eliminate">Eliminate</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeModal('modal-quick-tag')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold text-sm">Cancel</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm">Stage Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: ADD MANUAL ROW                                     -->
+  <!-- ========================================================= -->
+  <div id="modal-manual-row" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-white text-base">Add Item to Batch Queue</h3>
+        <button onclick="closeModal('modal-manual-row')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="saveManualRowItem(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Item Name *</label>
+          <input type="text" id="manual-row-name" required placeholder="e.g. Power Strip, Spare Keys..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Code</label>
+            <input type="text" id="manual-row-barcode" placeholder="Optional" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Qty</label>
+            <input type="number" id="manual-row-qty" value="1" min="1" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Triage</label>
+            <select id="manual-row-decision" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white">
+              <option value="keep">Keep</option>
+              <option value="donate">Donate</option>
+              <option value="eliminate">Eliminate</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeModal('modal-manual-row')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold text-sm">Cancel</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-sm">Stage Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: BOX SWITCHER & CREATE BOX & BOX DETAIL & STICKER     -->
+  <!-- ========================================================= -->
+  <div id="modal-box-switcher" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <h3 class="font-extrabold text-white text-base">Select Target Box</h3>
+        <button onclick="closeModal('modal-box-switcher')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div id="switcher-box-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+      <button onclick="closeModal('modal-box-switcher'); openCreateBoxModal();" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shrink-0">
+        + Create New Box
+      </button>
+    </div>
+  </div>
+
+  <div id="modal-create-box" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-white text-base">Create New Box</h3>
+        <button onclick="closeModal('modal-create-box')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="createNewBox(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Box ID (QR & Code-128)</label>
+          <input type="text" id="create-box-id" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-emerald-400 uppercase" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Box Name *</label>
+          <input type="text" id="create-box-name" required placeholder="e.g. Garage Power Tools..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Location</label>
+          <input type="text" id="create-box-location" placeholder="e.g. Garage Shelf B" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('modal-create-box')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-semibold text-sm">Cancel</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm">Create & Print Label</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-box-detail" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-lg p-5 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <div>
+          <span id="detail-box-id" class="font-mono text-xs font-extrabold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded">BOX-101</span>
+          <h3 id="detail-box-name" class="font-extrabold text-white text-lg mt-1">Box Name</h3>
+        </div>
+        <button onclick="closeModal('modal-box-detail')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div id="detail-box-items" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+      <div class="flex gap-2 pt-2 border-t border-slate-800 shrink-0">
+        <button id="detail-btn-label" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm border border-slate-700">Print QR / Barcode</button>
+        <button id="detail-btn-scan" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm">Scan Into Box</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-sticker" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-white text-base">QR & Code-128 Box Sticker</h3>
+        <button onclick="closeModal('modal-sticker')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <div id="printable-sticker" class="bg-white text-slate-950 rounded-2xl p-5 border-2 border-slate-900 flex flex-col items-center text-center space-y-3">
+        <div class="w-full flex items-center justify-between border-b-2 border-slate-900 pb-2">
+          <span id="sticker-id" class="font-mono font-black text-2xl tracking-tight">BOX-101</span>
+          <span id="sticker-zone" class="text-xs font-extrabold uppercase px-2.5 py-0.5 bg-slate-900 text-white rounded">GARAGE</span>
+        </div>
+        <div id="sticker-title" class="font-extrabold text-lg leading-tight">Box Name</div>
+        <div id="sticker-qr-box" class="p-2 bg-white border border-slate-200 rounded-xl"></div>
+        <div class="w-full flex justify-center overflow-hidden">
+          <svg id="sticker-barcode-svg"></svg>
+        </div>
+        <div id="sticker-meta" class="text-[11px] font-semibold text-slate-600">0 items • BoxScan AI</div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="window.print()" class="py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm">Print Sticker</button>
+        <button onclick="downloadStickerPNG()" class="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-sm">Download PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: GITHUB PAGES & CAPACITOR DEPLOY GUIDE              -->
+  <!-- ========================================================= -->
+  <div id="modal-deploy" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-lg p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-white text-base">GitHub Pages & Native Phone Setup</h3>
+        <button onclick="closeModal('modal-deploy')" class="p-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+          <div class="font-extrabold text-emerald-400 text-sm">1. GitHub Pages (Mobile PWA over HTTPS)</div>
+          <p>Push this <code class="text-amber-300">index.html</code> file to a GitHub repository and enable <strong>Settings → Pages → Deploy from main branch</strong>. Open the live GitHub URL on your phone and tap <strong>Add to Home Screen</strong>.</p>
+          <button onclick="downloadStandaloneApp()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">
+            Download Standalone index.html
+          </button>
+        </div>
+        <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+          <div class="font-extrabold text-sky-400 text-sm">2. Native Android / iOS (Capacitor)</div>
+          <pre class="bg-slate-900 p-3 rounded-xl font-mono text-[11px] text-slate-200 overflow-x-auto border border-slate-800">npm init -y
+npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
+npx cap init "BoxScan AI" "com.boxscan.ai" --web-dir=.
+npx cap add android && npx cap open android</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- APPLICATION JAVASCRIPT                                    -->
+  <!-- ========================================================= -->
+  <script>
+    // -----------------------------------------------------------
+    // 1. PERSISTENT STATE (LOCALSTORAGE)
+    // -----------------------------------------------------------
+    const STORAGE_KEY = 'boxscan_pwa_v3';
+
+    const DEFAULT_STATE = {
+      activeBoxId: 'BOX-101',
+      boxes: [
+        { id: 'BOX-101', name: 'Garage - Camping & Tools', location: 'Garage Shelf A' },
+        { id: 'BOX-102', name: 'Closet - Cables & Tech', location: 'Office Closet' }
+      ],
+      items: [
+        { id: 'it-1', boxId: 'BOX-101', name: 'LED Camping Lantern', qty: 1, decision: 'keep', source: 'AI Auto', code: '', thumb: '' },
+        { id: 'it-2', boxId: 'BOX-101', name: 'Folding Camp Chair', qty: 2, decision: 'donate', source: 'Video Pin', code: '', thumb: '' },
+        { id: 'it-3', boxId: 'BOX-102', name: 'Old VGA & Micro-USB Cables', qty: 6, decision: 'eliminate', source: 'Video Pin', code: '', thumb: '' }
+      ],
+      // Maps pre-made external QR/barcode strings: { [code]: { type: 'box'|'item', boxId, name, qty, decision } }
+      externalCodes: {}
+    };
+
+    let state = structuredClone(DEFAULT_STATE);
+    let stagingQueue = [];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.boxes) && Array.isArray(parsed.items)) {
+            state = {
+              activeBoxId: parsed.activeBoxId || 'BOX-101',
+              boxes: parsed.boxes,
+              items: parsed.items,
+              externalCodes: parsed.externalCodes || {}
+            };
+          }
+        }
+      } catch (e) {
+        console.warn('localStorage load warning:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Storage limit reached — export JSON backup.', 'amber');
+      }
+    }
+
+    // -----------------------------------------------------------
+    // 2. NON-BLOCKING TENSORFLOW.JS (COCO-SSD) LOADER
+    // -----------------------------------------------------------
+    let cocoModel = null;
+
+    function loadScriptAsync(src) {
+      return new Promise((resolve, reject) => {
+        if (document.querySelector(`script[src="${src}"]`)) {
+          resolve();
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+
+    async function initBackgroundAI() {
+      const badge = document.getElementById('ai-engine-badge');
+      badge.textContent = 'AI Loading...';
+      badge.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+
+      try {
+        await loadScriptAsync('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js');
+        await loadScriptAsync('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+        cocoModel = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        badge.textContent = 'AI Ready';
+        badge.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      } catch (err) {
+        badge.textContent = 'Snap + QR Mode';
+        badge.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
+      }
+    }
+
+    // -----------------------------------------------------------
+    // 3. SPOKEN AUDIO (SPEECHSYNTHESIS) & VOICE COMMANDS
+    // -----------------------------------------------------------
+    let voiceOutEnabled = false;
+    let lastSpoken = { text: '', time: 0 };
+
+    function toggleVoiceOut() {
+      voiceOutEnabled = !voiceOutEnabled;
+      const btn = document.getElementById('btn-voice-out');
+      const lbl = document.getElementById('voice-out-label');
+      if (voiceOutEnabled) {
+        btn.className = 'px-2.5 py-2 rounded-xl bg-emerald-500 text-slate-950 border border-emerald-400 text-xs font-extrabold flex items-center gap-1 transition';
+        lbl.textContent = 'Voice On';
+        speakText('Spoken descriptions enabled.', true);
+      } else {
+        btn.className = 'px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 transition';
+        lbl.textContent = 'Voice Out';
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      }
+    }
+
+    function speakText(text, force = false) {
+      if (!voiceOutEnabled || !('speechSynthesis' in window) || !text) return;
+      const now = Date.now();
+      if (!force && text === lastSpoken.text && now - lastSpoken.time < 4500) return;
+      lastSpoken = { text, time: now };
+
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 1.05;
+        utter.pitch = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    const SpeechRecClass = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    let speechRec = null;
+    let voiceCmdActive = false;
+
+    function toggleVoiceCommands() {
+      const bar = document.getElementById('voice-cmd-bar');
+      const statusEl = document.getElementById('voice-cmd-status');
+      const btn = document.getElementById('btn-voice-cmd');
+      const lbl = document.getElementById('voice-cmd-label');
+
+      if (!SpeechRecClass) {
+        bar.classList.remove('hidden');
+        statusEl.textContent = 'Voice recognition is not supported in this browser. Use buttons or Chrome/Android.';
+        showToast('SpeechRecognition not supported in this browser.', 'amber');
+        return;
+      }
+
+      if (voiceCmdActive) {
+        voiceCmdActive = false;
+        try { speechRec.stop(); } catch (e) {}
+        bar.classList.add('hidden');
+        btn.className = 'px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1 transition';
+        lbl.textContent = 'Voice Cmd';
+        return;
+      }
+
+      if (!speechRec) {
+        speechRec = new SpeechRecClass();
+        speechRec.continuous = true;
+        speechRec.interimResults = false;
+        speechRec.lang = 'en-US';
+
+        speechRec.onresult = (event) => {
+          const lastIdx = event.results.length - 1;
+          const transcript = event.results[lastIdx][0].transcript.trim().toLowerCase();
+          statusEl.textContent = `Heard: "${transcript}"`;
+          handleVoiceCommand(transcript);
+        };
+
+        speechRec.onerror = (err) => {
+          if (err.error === 'not-allowed' || err.error === 'service-not-allowed') {
+            statusEl.textContent = 'Microphone permission blocked or unavailable in this frame.';
+            voiceCmdActive = false;
+            btn.className = 'px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1';
+            lbl.textContent = 'Voice Cmd';
+          }
+        };
+
+        speechRec.onend = () => {
+          if (voiceCmdActive) {
+            try { speechRec.start(); } catch (e) {}
+          }
+        };
+      }
+
+      try {
+        voiceCmdActive = true;
+        speechRec.start();
+        bar.classList.remove('hidden');
+        statusEl.textContent = 'Listening: "snap batch", "keep item", "mark eliminate", "mark donate", "next box", "tag as <name>"';
+        btn.className = 'px-2.5 py-2 rounded-xl bg-sky-400 text-slate-950 border border-sky-300 text-xs font-extrabold flex items-center gap-1 transition';
+        lbl.textContent = 'Listening';
+        speakText('Voice commands listening.', true);
+      } catch (e) {
+        showToast('Could not start voice recognition.', 'amber');
+      }
+    }
+
+    function handleVoiceCommand(phrase) {
+      if (phrase.includes('snap batch') || phrase.includes('freeze frame')) {
+        openSnapBatchModal();
+        speakText('Snapping batch frame.', true);
+      } else if (phrase.includes('keep item') || phrase.includes('mark keep')) {
+        if (stagingQueue[0]) {
+          setStagingDecision(stagingQueue[0].id, 'keep');
+          speakText(`Marked ${stagingQueue[0].name} as keep.`, true);
+        }
+      } else if (phrase.includes('mark donate') || phrase.includes('donate item')) {
+        if (stagingQueue[0]) {
+          setStagingDecision(stagingQueue[0].id, 'donate');
+          speakText(`Marked ${stagingQueue[0].name} to donate.`, true);
+        }
+      } else if (phrase.includes('mark eliminate') || phrase.includes('eliminate item') || phrase.includes('trash item')) {
+        if (stagingQueue[0]) {
+          setStagingDecision(stagingQueue[0].id, 'eliminate');
+          speakText(`Marked ${stagingQueue[0].name} to eliminate.`, true);
+        }
+      } else if (phrase.includes('next box')) {
+        cycleBox(1);
+      } else if (phrase.includes('previous box') || phrase.includes('prev box')) {
+        cycleBox(-1);
+      } else if (phrase.startsWith('tag as ') || phrase.includes('tag as ')) {
+        const idx = phrase.indexOf('tag as ');
+        const itemName = phrase.slice(idx + 7).trim();
+        if (itemName) {
+          addToStagingQueue({
+            name: capitalize(itemName),
+            qty: 1,
+            decision: 'keep',
+            source: 'Voice Cmd',
+            code: '',
+            thumb: captureCurrentFrame(null)
+          });
+          showToast(`Voice staged "${capitalize(itemName)}"`, 'sky');
+          speakText(`Staged ${itemName}.`, true);
+        }
+      }
+    }
+
+    function cycleBox(step) {
+      if (!state.boxes.length) return;
+      const curIdx = state.boxes.findIndex(b => b.id === state.activeBoxId);
+      const nextIdx = (curIdx + step + state.boxes.length) % state.boxes.length;
+      const target = state.boxes[nextIdx];
+      setActiveBox(target.id);
+      showToast(`Target box: ${target.id} (${target.name})`, 'emerald');
+      speakText(`Target box ${target.id}, ${target.name}.`, true);
+    }
+
+    // -----------------------------------------------------------
+    // 4. CAMERA ENGINE (PROGRESSIVE GETUSERMEDIA + HTML5-QRCODE)
+    // -----------------------------------------------------------
+    let mediaStream = null;
+    let html5QrScanner = null;
+    let sourceMode = 'none'; // 'none' | 'video' | 'qr' | 'photo'
+    let scannerSubMode = 'vision'; // 'vision' | 'qr'
+    let facingMode = 'environment';
+    let loopActive = false;
+    let currentPredictions = [];
+    let autoCollect = false;
+    let autoCollectCooldown = {};
+
+    async function startCamera() {
+      document.getElementById('camera-error-banner').classList.add('hidden');
+      await stopCamera(true);
+
+      if (scannerSubMode === 'qr') {
+        await startQrScanner();
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCameraError(
+          'Live Video Unavailable Here',
+          'Use "Snap / Upload Photo" next to Start Live Camera to capture directly from your phone camera.'
+        );
+        return;
+      }
+
+      const video = document.getElementById('camera-video');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('muted', '');
+      video.muted = true;
+      video.autoplay = true;
+
+      const tiers = [
+        { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: facingMode }, audio: false },
+        { video: true, audio: false }
+      ];
+
+      let stream = null;
+      let lastErr = null;
+      for (const c of tiers) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(c);
+          if (stream) break;
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) break;
+        }
+      }
+
+      if (!stream) {
+        showCameraError(
+          'Camera Permission or Frame Blocked',
+          lastErr?.name === 'NotAllowedError'
+            ? 'Camera access was denied or blocked by the preview frame. Tap "Snap / Upload Photo" to use your phone camera directly.'
+            : `Unable to open camera (${lastErr?.message || 'error'}). Tap "Snap / Upload Photo" instead.`
+        );
+        return;
+      }
+
+      try {
+        mediaStream = stream;
+        video.srcObject = stream;
+        await video.play();
+        sourceMode = 'video';
+        document.getElementById('camera-photo-layer').classList.add('hidden');
+        document.getElementById('html5qr-mount').classList.add('hidden');
+        video.classList.remove('hidden');
+        showActiveCameraHud('LIVE AI VISION');
+        loopActive = true;
+        visionFrameLoop();
+        speakText('Live AI camera started.', true);
+      } catch (e) {
+        showCameraError('Playback Error', 'Tap "Snap / Upload Photo" to capture a frame.');
+      }
+    }
+
+    async function startQrScanner() {
+      if (!window.Html5Qrcode) {
+        showCameraError('QR Scanner Library Still Loading', 'Wait a moment and tap Start Live Camera again, or type a code below.');
+        return;
+      }
+
+      const mount = document.getElementById('html5qr-mount');
+      mount.classList.remove('hidden');
+      document.getElementById('camera-video').classList.add('hidden');
+      document.getElementById('camera-photo-layer').classList.add('hidden');
+
+      try {
+        html5QrScanner = new window.Html5Qrcode('html5qr-mount');
+        await html5QrScanner.start(
+          { facingMode },
+          { fps: 10, qrbox: { width: 240, height: 180 } },
+          (decodedText) => {
+            handleScannedCode(decodedText);
+          },
+          () => {}
+        );
+        sourceMode = 'qr';
+        showActiveCameraHud('QR & BARCODE STICKERS');
+        speakText('QR and barcode sticker scanner active.', true);
+      } catch (err) {
+        mount.classList.add('hidden');
+        showCameraError(
+          'QR Camera Blocked or Unavailable',
+          'Use "Snap / Upload Photo" or enter/bind the sticker code in the lookup field below.'
+        );
+      }
+    }
+
+    function showActiveCameraHud(label) {
+      document.getElementById('camera-idle-screen').classList.add('hidden');
+      document.getElementById('camera-hud-top').classList.remove('hidden');
+      document.getElementById('camera-hud-bottom').classList.remove('hidden');
+      document.getElementById('hud-mode-text').textContent = label;
+      document.getElementById('btn-stream-toggle').classList.toggle('hidden', scannerSubMode === 'qr');
+    }
+
+    function showCameraError(title, detail) {
+      document.getElementById('camera-error-title').textContent = title;
+      document.getElementById('camera-error-detail').textContent = detail;
+      document.getElementById('camera-error-banner').classList.remove('hidden');
+    }
+
+    async function stopCamera(keepIdleHidden = false) {
+      loopActive = false;
+      sourceMode = 'none';
+
+      if (html5QrScanner) {
+        try { await html5QrScanner.stop(); } catch (e) {}
+        try { html5QrScanner.clear(); } catch (e) {}
+        html5QrScanner = null;
+      }
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+
+      const video = document.getElementById('camera-video');
+      video.srcObject = null;
+
+      if (!keepIdleHidden) {
+        video.classList.add('hidden');
+        document.getElementById('camera-photo-layer').classList.add('hidden');
+        document.getElementById('html5qr-mount').classList.add('hidden');
+        document.getElementById('camera-idle-screen').classList.remove('hidden');
+        document.getElementById('camera-hud-top').classList.add('hidden');
+        document.getElementById('camera-hud-bottom').classList.add('hidden');
+        clearVisionCanvas();
+        currentPredictions = [];
+        renderDetectedChips();
+      }
+    }
+
+    async function flipCamera() {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      if (sourceMode === 'video' || sourceMode === 'qr') {
+        await startCamera();
+      }
+    }
+
+    async function setScannerSubMode(mode) {
+      scannerSubMode = mode;
+      const btnV = document.getElementById('subtab-vision');
+      const btnQ = document.getElementById('subtab-qr');
+      const activeCls = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 transition';
+      const idleCls = 'py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 text-slate-400 hover:text-white transition';
+      btnV.className = mode === 'vision' ? activeCls : idleCls;
+      btnQ.className = mode === 'qr' ? activeCls : idleCls;
+
+      if (sourceMode === 'video' || sourceMode === 'qr') {
+        await startCamera();
+      }
+    }
+
+    function toggleBatchStream() {
+      autoCollect = !autoCollect;
+      const btn = document.getElementById('btn-stream-toggle');
+      if (autoCollect) {
+        btn.textContent = 'Auto-Collect: ON';
+        btn.className = 'px-3 py-1.5 rounded-full text-xs font-extrabold bg-sky-400 text-slate-950 border border-sky-300 transition';
+        speakText('Auto-collect enabled.', true);
+      } else {
+        btn.textContent = 'Auto-Collect: OFF';
+        btn.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-slate-950/85 text-sky-300 border border-sky-500/40 transition';
+      }
+    }
+
+    function handlePhotoFileInput(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => activatePhotoSource(ev.target.result);
+      reader.readAsDataURL(file);
+    }
+
+    function loadSampleBoxFrame() {
+      activatePhotoSource('https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=960&q=80');
+    }
+
+    async function activatePhotoSource(src) {
+      await stopCamera(true);
+      const photo = document.getElementById('camera-photo-layer');
+      document.getElementById('camera-video').classList.add('hidden');
+      document.getElementById('html5qr-mount').classList.add('hidden');
+      photo.crossOrigin = 'anonymous';
+      photo.src = src;
+      photo.classList.remove('hidden');
+      sourceMode = 'photo';
+      showActiveCameraHud('PHOTO BATCH VISION');
+      photo.onload = () => {
+        loopActive = true;
+        visionFrameLoop();
+      };
+    }
+
+    // -----------------------------------------------------------
+    // 5. AI VISION LOOP & BOUNDING BOXES
+    // -----------------------------------------------------------
+    async function visionFrameLoop() {
+      if (!loopActive || scannerSubMode !== 'vision') return;
+      const video = document.getElementById('camera-video');
+      const photo = document.getElementById('camera-photo-layer');
+      const srcEl = sourceMode === 'video' ? video : photo;
+
+      const ready = sourceMode === 'video'
+        ? (video.readyState >= 2 && video.videoWidth > 0)
+        : (photo.complete && photo.naturalWidth > 0);
+
+      if (ready && cocoModel) {
+        try {
+          const preds = await cocoModel.detect(srcEl, 12, 0.45);
+          currentPredictions = preds;
+          renderBoundingBoxes(preds, srcEl);
+          renderDetectedChips();
+
+          if (preds.length > 0 && voiceOutEnabled) {
+            const topNames = [...new Set(preds.slice(0, 3).map(p => p.class))].join(', ');
+            speakText(`I see ${topNames}.`);
+          }
+
+          if (autoCollect) {
+            preds.forEach(p => {
+              if (p.score >= 0.72) {
+                const key = `${state.activeBoxId}_${p.class}`;
+                const now = Date.now();
+                if (!autoCollectCooldown[key] || now - autoCollectCooldown[key] > 5500) {
+                  autoCollectCooldown[key] = now;
+                  stageDetectedObject(p, true);
+                  speakText(`Collected ${p.class}.`);
+                }
+              }
+            });
+          }
+        } catch (e) {}
+      }
+
+      if (sourceMode === 'video') requestAnimationFrame(visionFrameLoop);
+      else if (sourceMode === 'photo') setTimeout(visionFrameLoop, 900);
+    }
+
+    function renderBoundingBoxes(preds, srcEl) {
+      const canvas = document.getElementById('vision-canvas');
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const sw = srcEl.videoWidth || srcEl.naturalWidth || canvas.width;
+      const sh = srcEl.videoHeight || srcEl.naturalHeight || canvas.height;
+      const sx = canvas.width / sw;
+      const sy = canvas.height / sh;
+
+      preds.forEach(p => {
+        const [x, y, w, h] = p.bbox;
+        const rx = x * sx, ry = y * sy, rw = w * sx, rh = h * sy;
+        p._uiRect = { x: rx, y: ry, w: rw, h: rh };
+
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, rw, rh, 8);
+        ctx.stroke();
+
+        const tag = `${capitalize(p.class)} ${Math.round(p.score * 100)}%`;
+        ctx.font = 'bold 12px Inter, sans-serif';
+        const tw = ctx.measureText(tag).width + 14;
+        const ty = ry > 26 ? ry - 24 : ry + 4;
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.roundRect(rx, ty, tw, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = '#022c22';
+        ctx.fillText(tag, rx + 7, ty + 15);
+      });
+    }
+
+    function clearVisionCanvas() {
+      const c = document.getElementById('vision-canvas');
+      c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    }
+
+    document.getElementById('vision-canvas').addEventListener('click', (e) => {
+      if (!currentPredictions.length) return;
+      const rect = e.target.getBoundingClientRect();
+      const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+      const hit = currentPredictions.find(p => {
+        const b = p._uiRect;
+        return b && cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h;
+      });
+      if (hit) stageDetectedObject(hit, false);
+    });
+
+    function renderDetectedChips() {
+      const container = document.getElementById('detected-chips-container');
+      document.getElementById('detected-count-pill').textContent = currentPredictions.length;
+      if (!currentPredictions.length) {
+        container.innerHTML = `<span class="text-xs text-slate-400">No objects detected yet — tap <strong class="text-sky-300">"Snap Frame & Pin Items"</strong> to pin & name items manually.</span>`;
+        return;
+      }
+      container.innerHTML = currentPredictions.map((p, idx) => `
+        <button onclick="stageDetectedObject(currentPredictions[${idx}], false)" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 transition active:scale-95">
+          <span>+ ${capitalize(p.class)}</span>
+          <span class="font-mono text-[10px] bg-emerald-500 text-slate-950 px-1.5 py-0.5 rounded">${Math.round(p.score * 100)}%</span>
+        </button>
+      `).join('');
+    }
+
+    function stageAllVisibleDetections() {
+      if (!currentPredictions.length) {
+        showToast('No detected items in frame. Use "Snap Frame & Pin Items"!', 'amber');
+        return;
+      }
+      currentPredictions.forEach(p => stageDetectedObject(p, true));
+      showToast(`Staged ${currentPredictions.length} items!`, 'sky');
+      speakText(`Staged ${currentPredictions.length} items.`, true);
+    }
+
+    function captureCurrentFrame(bbox = null) {
+      const srcEl = sourceMode === 'video' ? document.getElementById('camera-video') : document.getElementById('camera-photo-layer');
+      if (!srcEl || sourceMode === 'none') return '';
+      const sw = srcEl.videoWidth || srcEl.naturalWidth || 640;
+      const sh = srcEl.videoHeight || srcEl.naturalHeight || 480;
+      if (!sw || !sh) return '';
+      const off = document.createElement('canvas');
+      const ctx = off.getContext('2d');
+      if (bbox && bbox.length === 4) {
+        const [bx, by, bw, bh] = bbox;
+        const sx = Math.max(0, bx - 12), sy = Math.max(0, by - 12);
+        const cw = Math.min(sw - sx, bw + 24), ch = Math.min(sh - sy, bh + 24);
+        off.width = 180;
+        off.height = Math.max(110, Math.round((ch / cw) * 180));
+        ctx.drawImage(srcEl, sx, sy, cw, ch, 0, 0, off.width, off.height);
+      } else {
+        off.width = 300;
+        off.height = Math.round((sh / sw) * 300);
+        ctx.drawImage(srcEl, 0, 0, off.width, off.height);
+      }
+      try { return off.toDataURL('image/jpeg', 0.72); } catch (e) { return ''; }
+    }
+
+    function stageDetectedObject(pred, silent) {
+      const name = capitalize(pred.class);
+      addToStagingQueue({
+        name,
+        qty: 1,
+        decision: 'keep',
+        source: 'AI Auto',
+        code: '',
+        thumb: captureCurrentFrame(pred.bbox)
+      });
+      if (!silent) {
+        showToast(`Staged "${name}"`, 'sky');
+        speakText(`Staged ${name}.`, true);
+      }
+    }
+
+    // -----------------------------------------------------------
+    // 6. SNAP BATCH FRAME + TAP-TO-PIN
+    // -----------------------------------------------------------
+    let frozenSnapImage = null;
+    let snapBatchList = [];
+    let activePinNorm = null;
+
+    function openSnapBatchModal() {
+      const srcEl = sourceMode === 'video' ? document.getElementById('camera-video') : document.getElementById('camera-photo-layer');
+      if (!srcEl || sourceMode === 'none') {
+        showToast('Start camera or load a photo first.', 'amber');
+        return;
+      }
+      const sw = srcEl.videoWidth || srcEl.naturalWidth || 800;
+      const sh = srcEl.videoHeight || srcEl.naturalHeight || 600;
+      const freeze = document.createElement('canvas');
+      freeze.width = sw;
+      freeze.height = sh;
+      freeze.getContext('2d').drawImage(srcEl, 0, 0, sw, sh);
+
+      frozenSnapImage = new Image();
+      frozenSnapImage.onload = () => {
+        snapBatchList = currentPredictions.map((p, i) => ({
+          id: 'sb-' + Date.now() + '-' + i,
+          name: capitalize(p.class),
+          qty: 1,
+          decision: 'keep',
+          source: 'AI Auto',
+          bbox: p.bbox,
+          pin: null,
+          thumb: cropCanvasRegion(freeze, p.bbox)
+        }));
+        document.getElementById('snap-detected-num').textContent = snapBatchList.length;
+        cancelPinEntry();
+        drawSnapBatchCanvas();
+        renderSnapCapturedList();
+        openModal('modal-snap-batch');
+      };
+      frozenSnapImage.src = freeze.toDataURL('image/jpeg', 0.85);
+    }
+
+    function cropCanvasRegion(canvas, bbox) {
+      if (!bbox) return '';
+      const [bx, by, bw, bh] = bbox;
+      const sx = Math.max(0, bx - 12), sy = Math.max(0, by - 12);
+      const cw = Math.min(canvas.width - sx, bw + 24), ch = Math.min(canvas.height - sy, bh + 24);
+      const out = document.createElement('canvas');
+      out.width = 160;
+      out.height = Math.max(100, Math.round((ch / cw) * 160));
+      out.getContext('2d').drawImage(canvas, sx, sy, cw, ch, 0, 0, out.width, out.height);
+      return out.toDataURL('image/jpeg', 0.7);
+    }
+
+    function cropPinThumb(img, nx, ny) {
+      const size = Math.min(img.width, img.height) * 0.25;
+      const sx = Math.max(0, nx * img.width - size / 2);
+      const sy = Math.max(0, ny * img.height - size / 2);
+      const cw = Math.min(img.width - sx, size);
+      const ch = Math.min(img.height - sy, size);
+      const out = document.createElement('canvas');
+      out.width = 160;
+      out.height = 160;
+      out.getContext('2d').drawImage(img, sx, sy, cw, ch, 0, 0, 160, 160);
+      return out.toDataURL('image/jpeg', 0.7);
+    }
+
+    function drawSnapBatchCanvas() {
+      const canvas = document.getElementById('snap-batch-canvas');
+      if (!frozenSnapImage) return;
+      canvas.width = frozenSnapImage.width;
+      canvas.height = frozenSnapImage.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(frozenSnapImage, 0, 0);
+
+      snapBatchList.forEach((item, idx) => {
+        if (item.bbox) {
+          const [x, y, w, h] = item.bbox;
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = Math.max(3, canvas.width / 220);
+          ctx.strokeRect(x, y, w, h);
+          const fs = Math.max(15, Math.round(canvas.width / 44));
+          ctx.font = `bold ${fs}px Inter, sans-serif`;
+          const lbl = `${idx + 1}. ${item.name}`;
+          const tw = ctx.measureText(lbl).width + 14;
+          ctx.fillStyle = '#10b981';
+          ctx.fillRect(x, Math.max(0, y - fs - 10), tw, fs + 10);
+          ctx.fillStyle = '#022c22';
+          ctx.fillText(lbl, x + 7, Math.max(fs, y - 6));
+        } else if (item.pin) {
+          const px = item.pin.x * canvas.width, py = item.pin.y * canvas.height;
+          const r = Math.max(16, canvas.width / 36);
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#090d16';
+          ctx.stroke();
+          ctx.fillStyle = '#090d16';
+          ctx.font = `bold ${Math.round(r * 1.1)}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(idx + 1), px, py);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+        }
+      });
+
+      if (activePinNorm) {
+        ctx.beginPath();
+        ctx.arc(activePinNorm.x * canvas.width, activePinNorm.y * canvas.height, 22, 0, Math.PI * 2);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+    }
+
+    document.getElementById('snap-batch-canvas').addEventListener('click', (e) => {
+      const rect = e.target.getBoundingClientRect();
+      activePinNorm = { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+      drawSnapBatchCanvas();
+      document.getElementById('pin-entry-form').classList.remove('hidden');
+      const inp = document.getElementById('pin-name-input');
+      inp.value = '';
+      document.getElementById('pin-qty-input').value = 1;
+      setTimeout(() => inp.focus(), 50);
+    });
+
+    function confirmPinItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('pin-name-input').value.trim();
+      const qty = parseInt(document.getElementById('pin-qty-input').value, 10) || 1;
+      if (!name || !activePinNorm) return;
+      snapBatchList.push({
+        id: 'pin-' + Date.now(),
+        name,
+        qty,
+        decision: 'keep',
+        source: 'Video Pin',
+        bbox: null,
+        pin: { ...activePinNorm },
+        thumb: cropPinThumb(frozenSnapImage, activePinNorm.x, activePinNorm.y)
+      });
+      cancelPinEntry();
+      drawSnapBatchCanvas();
+      renderSnapCapturedList();
+    }
+
+    function cancelPinEntry() {
+      activePinNorm = null;
+      document.getElementById('pin-entry-form').classList.add('hidden');
+      drawSnapBatchCanvas();
+    }
+
+    function renderSnapCapturedList() {
+      const list = document.getElementById('snap-captured-list');
+      document.getElementById('snap-ready-count').textContent = snapBatchList.length;
+      if (!snapBatchList.length) {
+        list.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">Tap anywhere on the frozen frame above to drop a pin and label an item.</div>`;
+        return;
+      }
+      list.innerHTML = snapBatchList.map((item, idx) => `
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded-xl bg-slate-950 border border-slate-800">
+          <span class="font-mono text-xs font-extrabold px-2 py-1 rounded-lg ${item.bbox ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${idx + 1}</span>
+          <input type="text" value="${escapeHTML(item.name)}" onchange="snapBatchList[${idx}].name = this.value; drawSnapBatchCanvas();" class="flex-1 min-w-[120px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white" />
+          <input type="number" value="${item.qty}" min="1" onchange="snapBatchList[${idx}].qty = parseInt(this.value, 10) || 1" class="w-14 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono text-center text-white" />
+          <select onchange="snapBatchList[${idx}].decision = this.value" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200">
+            <option value="keep" ${item.decision === 'keep' ? 'selected' : ''}>Keep</option>
+            <option value="donate" ${item.decision === 'donate' ? 'selected' : ''}>Donate</option>
+            <option value="eliminate" ${item.decision === 'eliminate' ? 'selected' : ''}>Eliminate</option>
+          </select>
+          <button onclick="snapBatchList.splice(${idx}, 1); drawSnapBatchCanvas(); renderSnapCapturedList();" class="p-1 text-slate-500 hover:text-rose-400">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function commitSnapToStaging() {
+      const count = snapBatchList.length;
+      snapBatchList.forEach(item => {
+        addToStagingQueue({
+          name: item.name,
+          qty: item.qty,
+          decision: item.decision,
+          source: item.source,
+          code: '',
+          thumb: item.thumb
+        });
+      });
+      closeModal('modal-snap-batch');
+      if (count) {
+        showToast(`Staged ${count} batch items!`, 'sky');
+        speakText(`Staged ${count} items into batch queue.`, true);
+      }
+    }
+
+    // -----------------------------------------------------------
+    // 7. QUICK TAG, MANUAL ROW & PRE-MADE STICKER BINDING
+    // -----------------------------------------------------------
+    let pendingQuickThumb = '';
+
+    function openQuickTagModal() {
+      pendingQuickThumb = captureCurrentFrame(null);
+      document.getElementById('quick-tag-thumb').src = pendingQuickThumb || 'https://placehold.co/400x225/0f172a/10b981?text=Frame+Snapshot';
+      document.getElementById('quick-tag-name').value = '';
+      document.getElementById('quick-tag-qty').value = 1;
+      document.getElementById('quick-tag-decision').value = 'keep';
+      openModal('modal-quick-tag');
+      setTimeout(() => document.getElementById('quick-tag-name').focus(), 80);
+    }
+
+    function saveQuickTagItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('quick-tag-name').value.trim();
+      const qty = parseInt(document.getElementById('quick-tag-qty').value, 10) || 1;
+      const decision = document.getElementById('quick-tag-decision').value;
+      if (!name) return;
+      addToStagingQueue({ name, qty, decision, source: 'Video Pin', code: '', thumb: pendingQuickThumb });
+      closeModal('modal-quick-tag');
+      showToast(`Staged "${name}"`, 'amber');
+      speakText(`Staged ${name}.`, true);
+    }
+
+    function openAddManualRowModal() {
+      document.getElementById('manual-row-name').value = '';
+      document.getElementById('manual-row-barcode').value = '';
+      document.getElementById('manual-row-qty').value = 1;
+      document.getElementById('manual-row-decision').value = 'keep';
+      openModal('modal-manual-row');
+      setTimeout(() => document.getElementById('manual-row-name').focus(), 80);
+    }
+
+    function saveManualRowItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('manual-row-name').value.trim();
+      const code = document.getElementById('manual-row-barcode').value.trim();
+      const qty = parseInt(document.getElementById('manual-row-qty').value, 10) || 1;
+      const decision = document.getElementById('manual-row-decision').value;
+      if (!name) return;
+      addToStagingQueue({ name, qty, decision, source: code ? 'Sticker/Code' : 'Manual', code, thumb: '' });
+      closeModal('modal-manual-row');
+      showToast(`Staged "${name}"`, 'sky');
+    }
+
+    let lastScan = { text: '', time: 0 };
+    let pendingBindCode = '';
+    let bindType = 'box';
+
+    function handleScannedCode(raw) {
+      const code = raw.trim();
+      const now = Date.now();
+      if (!code || (code === lastScan.text && now - lastScan.time < 3000)) return;
+      lastScan = { text: code, time: now };
+
+      // 1. Check built-in Box ID
+      const boxMatch = state.boxes.find(b => b.id.toUpperCase() === code.toUpperCase());
+      if (boxMatch) {
+        setActiveBox(boxMatch.id);
+        showToast(`Switched to ${boxMatch.id} (${boxMatch.name})`, 'emerald');
+        speakText(`Box ${boxMatch.id}, ${boxMatch.name}.`, true);
+        return;
+      }
+
+      // 2. Check saved external QR / barcode sticker mapping
+      const ext = state.externalCodes[code];
+      if (ext) {
+        if (ext.type === 'box') {
+          setActiveBox(ext.boxId);
+          showToast(`Sticker ${code} → Box ${ext.boxId}`, 'emerald');
+          speakText(`External sticker ${code}, box ${ext.boxId}.`, true);
+        } else {
+          addToStagingQueue({
+            name: ext.name,
+            qty: ext.qty || 1,
+            decision: ext.decision || 'keep',
+            source: 'External Sticker',
+            code,
+            thumb: ''
+          });
+          showToast(`Sticker ${code} → Staged "${ext.name}"`, 'sky');
+          speakText(`Scanned ${ext.name}.`, true);
+        }
+        return;
+      }
+
+      // 3. Check if barcode matches an existing item
+      const itemMatch = state.items.find(i => i.code && i.code === code);
+      if (itemMatch) {
+        addToStagingQueue({
+          name: itemMatch.name,
+          qty: 1,
+          decision: itemMatch.decision,
+          source: 'Barcode',
+          code,
+          thumb: itemMatch.thumb || ''
+        });
+        showToast(`Staged "${itemMatch.name}" (${code})`, 'sky');
+        speakText(`Staged ${itemMatch.name}.`, true);
+        return;
+      }
+
+      // 4. Unrecognized pre-made sticker: open binding modal
+      pendingBindCode = code;
+      document.getElementById('bind-code-value').textContent = code;
+      document.getElementById('bind-box-name').value = '';
+      document.getElementById('bind-box-location').value = '';
+      document.getElementById('bind-item-name').value = '';
+      document.getElementById('bind-item-qty').value = 1;
+      document.getElementById('bind-item-decision').value = 'keep';
+      setBindType('box');
+      speakText(`Unrecognized sticker ${code}. Choose whether to bind as a box or item.`, true);
+      openModal('modal-bind-code');
+    }
+
+    function setBindType(type) {
+      bindType = type;
+      const bBtn = document.getElementById('bind-type-box');
+      const iBtn = document.getElementById('bind-type-item');
+      const active = 'py-2 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950';
+      const idle = 'py-2 rounded-xl text-xs font-bold text-slate-400';
+      bBtn.className = type === 'box' ? active : idle;
+      iBtn.className = type === 'item' ? active : idle;
+      document.getElementById('bind-fields-box').classList.toggle('hidden', type !== 'box');
+      document.getElementById('bind-fields-item').classList.toggle('hidden', type !== 'item');
+    }
+
+    function saveExternalCodeBinding(e) {
+      e.preventDefault();
+      const code = pendingBindCode;
+      if (!code) return;
+
+      if (bindType === 'box') {
+        const name = document.getElementById('bind-box-name').value.trim();
+        const location = document.getElementById('bind-box-location').value.trim() || 'General';
+        if (!name) return;
+        if (!state.boxes.some(b => b.id === code)) {
+          state.boxes.unshift({ id: code, name, location });
+        }
+        state.externalCodes[code] = { type: 'box', boxId: code, name, location };
+        state.activeBoxId = code;
+        saveState();
+        syncHeaderBox();
+        renderBoxesView();
+        renderExternalCodesList();
+        closeModal('modal-bind-code');
+        showToast(`Bound sticker ${code} as Box "${name}"`, 'emerald');
+      } else {
+        const name = document.getElementById('bind-item-name').value.trim();
+        const qty = parseInt(document.getElementById('bind-item-qty').value, 10) || 1;
+        const decision = document.getElementById('bind-item-decision').value;
+        if (!name) return;
+        state.externalCodes[code] = { type: 'item', boxId: state.activeBoxId, name, qty, decision };
+        addToStagingQueue({ name, qty, decision, source: 'External Sticker', code, thumb: '' });
+        saveState();
+        renderExternalCodesList();
+        closeModal('modal-bind-code');
+        showToast(`Bound sticker ${code} to "${name}" & staged!`, 'sky');
+      }
+    }
+
+    function handleManualCodeEntry(e) {
+      e.preventDefault();
+      const inp = document.getElementById('manual-code-input');
+      if (!inp.value.trim()) return;
+      handleScannedCode(inp.value.trim());
+      inp.value = '';
+    }
+
+    // -----------------------------------------------------------
+    // 8. BATCH STAGING QUEUE & COMMIT
+    // -----------------------------------------------------------
+    function addToStagingQueue(entry) {
+      const existing = stagingQueue.find(
+        i => i.name.toLowerCase() === entry.name.toLowerCase() && i.decision === entry.decision
+      );
+      if (existing) {
+        existing.qty += entry.qty;
+        if (entry.thumb && !existing.thumb) existing.thumb = entry.thumb;
+      } else {
+        stagingQueue.unshift({
+          id: 'stg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          ...entry
+        });
+      }
+      renderStagingQueue();
+    }
+
+    function updateStagingQty(id, delta) {
+      const it = stagingQueue.find(i => i.id === id);
+      if (!it) return;
+      it.qty += delta;
+      if (it.qty <= 0) stagingQueue = stagingQueue.filter(i => i.id !== id);
+      renderStagingQueue();
+    }
+
+    function setStagingDecision(id, decision) {
+      const it = stagingQueue.find(i => i.id === id);
+      if (it) { it.decision = decision; renderStagingQueue(); }
+    }
+
+    function bulkSetStagingDecision(decision) {
+      stagingQueue.forEach(i => { i.decision = decision; });
+      renderStagingQueue();
+    }
+
+    function clearStagingQueue() {
+      stagingQueue = [];
+      renderStagingQueue();
+    }
+
+    function commitStagingToBox() {
+      if (!stagingQueue.length) return;
+      const count = stagingQueue.length;
+      stagingQueue.forEach(item => {
+        const match = state.items.find(
+          x => x.boxId === state.activeBoxId &&
+               x.name.toLowerCase() === item.name.toLowerCase() &&
+               x.decision === item.decision
+        );
+        if (match) {
+          match.qty += item.qty;
+          if (item.thumb && !match.thumb) match.thumb = item.thumb;
+        } else {
+          state.items.unshift({
+            id: 'it-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            boxId: state.activeBoxId,
+            name: item.name,
+            qty: item.qty,
+            decision: item.decision,
+            source: item.source,
+            code: item.code || '',
+            thumb: item.thumb || ''
+          });
+        }
+      });
+      stagingQueue = [];
+      saveState();
+      renderStagingQueue();
+      renderBoxesView();
+      renderDeclutterView();
+      showToast(`Saved ${count} items to ${state.activeBoxId}!`, 'emerald');
+      speakText(`Saved ${count} items to ${state.activeBoxId}.`, true);
+    }
+
+    function renderStagingQueue() {
+      const list = document.getElementById('staging-list');
+      const badge = document.getElementById('staging-badge');
+      const hint = document.getElementById('staging-empty-hint');
+      const footer = document.getElementById('staging-footer');
+      const clearBtn = document.getElementById('btn-clear-staging');
+      const commitBtn = document.getElementById('btn-commit-staging');
+
+      const units = stagingQueue.reduce((s, i) => s + i.qty, 0);
+      badge.textContent = `${stagingQueue.length} items (${units} qty)`;
+      commitBtn.textContent = `Save Batch (${stagingQueue.length}) to ${state.activeBoxId}`;
+
+      if (!stagingQueue.length) {
+        hint.classList.remove('hidden');
+        footer.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+      }
+
+      hint.classList.add('hidden');
+      footer.classList.remove('hidden');
+      clearBtn.classList.remove('hidden');
+
+      list.innerHTML = stagingQueue.map(item => `
+        <div class="p-2.5 rounded-2xl bg-slate-900/95 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 flex-1 min-w-0">
+              ${item.thumb
+                ? `<img src="${item.thumb}" class="w-11 h-11 rounded-xl object-cover border border-slate-700 shrink-0" />`
+                : `<div class="w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-mono text-[10px] text-sky-300 shrink-0">ITEM</div>`
+              }
+              <input type="text" value="${escapeHTML(item.name)}" onchange="const x = stagingQueue.find(z => z.id === '${item.id}'); if(x && this.value.trim()) x.name = this.value.trim();" class="w-full bg-slate-950 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-white" />
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="updateStagingQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold text-sm">−</button>
+              <span class="font-mono text-xs font-bold w-6 text-center">${item.qty}</span>
+              <button onclick="updateStagingQty('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold text-sm">+</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="text-[10px] font-mono text-slate-400">${item.source}${item.code ? ' • ' + escapeHTML(item.code) : ''}</span>
+            <div class="flex items-center gap-1">
+              <button onclick="setStagingDecision('${item.id}', 'keep')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${item.decision === 'keep' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'}">Keep</button>
+              <button onclick="setStagingDecision('${item.id}', 'donate')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${item.decision === 'donate' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'}">Donate</button>
+              <button onclick="setStagingDecision('${item.id}', 'eliminate')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${item.decision === 'eliminate' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400'}">Eliminate</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // -----------------------------------------------------------
+    // 9. BOXES, STICKERS, DECLUTTER & CSV/JSON IMPORT/EXPORT
+    // -----------------------------------------------------------
+    function setActiveBox(boxId) {
+      state.activeBoxId = boxId;
+      saveState();
+      syncHeaderBox();
+      renderStagingQueue();
+      renderBoxesView();
+    }
+
+    function syncHeaderBox() {
+      const box = state.boxes.find(b => b.id === state.activeBoxId) || state.boxes[0];
+      if (!box) return;
+      state.activeBoxId = box.id;
+      document.getElementById('header-active-box-id').textContent = box.id;
+    }
+
+    function openBoxSwitcherModal() {
+      const list = document.getElementById('switcher-box-list');
+      list.innerHTML = state.boxes.map(box => {
+        const count = state.items.filter(i => i.boxId === box.id).reduce((s, i) => s + i.qty, 0);
+        const active = box.id === state.activeBoxId;
+        return `
+          <button onclick="setActiveBox('${box.id}'); closeModal('modal-box-switcher');" class="w-full p-3 rounded-2xl border text-left flex items-center justify-between transition ${active ? 'bg-emerald-500/15 border-emerald-500/60' : 'bg-slate-950 border-slate-800 hover:border-slate-700'}">
+            <div>
+              <div class="font-mono text-xs font-extrabold text-emerald-400">${box.id} <span class="text-slate-400 font-sans font-normal">• ${escapeHTML(box.location)}</span></div>
+              <div class="font-bold text-sm text-white">${escapeHTML(box.name)}</div>
+            </div>
+            <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-900 text-slate-300">${count} items</span>
+          </button>
+        `;
+      }).join('');
+      openModal('modal-box-switcher');
+    }
+
+    function openCreateBoxModal() {
+      document.getElementById('create-box-id').value = `BOX-${101 + state.boxes.length}`;
+      document.getElementById('create-box-name').value = '';
+      document.getElementById('create-box-location').value = '';
+      openModal('modal-create-box');
+    }
+
+    function createNewBox(e) {
+      e.preventDefault();
+      const id = document.getElementById('create-box-id').value.trim().toUpperCase();
+      const name = document.getElementById('create-box-name').value.trim();
+      const location = document.getElementById('create-box-location').value.trim() || 'General Storage';
+      if (!id || !name) return;
+      if (state.boxes.some(b => b.id === id)) {
+        showToast(`Box ID ${id} already exists.`, 'amber');
+        return;
+      }
+      state.boxes.unshift({ id, name, location });
+      state.activeBoxId = id;
+      saveState();
+      syncHeaderBox();
+      renderBoxesView();
+      closeModal('modal-create-box');
+      openStickerModal(id);
+    }
+
+    function openBoxDetailModal(boxId) {
+      const box = state.boxes.find(b => b.id === boxId);
+      if (!box) return;
+      document.getElementById('detail-box-id').textContent = box.id;
+      document.getElementById('detail-box-name').textContent = `${box.name} (${box.location})`;
+      const items = state.items.filter(i => i.boxId === boxId);
+      document.getElementById('detail-box-items').innerHTML = items.length
+        ? items.map(i => renderInventoryCard(i, false)).join('')
+        : `<div class="text-center py-8 text-xs text-slate-400">No items logged in ${box.id} yet.</div>`;
+      document.getElementById('detail-btn-label').onclick = () => { closeModal('modal-box-detail'); openStickerModal(boxId); };
+      document.getElementById('detail-btn-scan').onclick = () => { setActiveBox(boxId); closeModal('modal-box-detail'); switchTab('scan'); };
+      openModal('modal-box-detail');
+    }
+
+    function openStickerModal(boxId) {
+      const box = state.boxes.find(b => b.id === boxId);
+      if (!box) return;
+      const qty = state.items.filter(i => i.boxId === boxId).reduce((s, i) => s + i.qty, 0);
+      document.getElementById('sticker-id').textContent = box.id;
+      document.getElementById('sticker-zone').textContent = box.location.toUpperCase();
+      document.getElementById('sticker-title').textContent = box.name;
+      document.getElementById('sticker-meta').textContent = `${qty} items • Scan with BoxScan AI`;
+
+      const qrBox = document.getElementById('sticker-qr-box');
+      qrBox.innerHTML = '';
+      if (window.QRCode) {
+        new window.QRCode(qrBox, { text: box.id, width: 150, height: 150, colorDark: '#090d16', colorLight: '#ffffff' });
+      }
+      if (window.JsBarcode) {
+        window.JsBarcode('#sticker-barcode-svg', box.id, {
+          format: 'CODE128', lineColor: '#090d16', width: 2.2, height: 50, displayValue: true, font: 'JetBrains Mono', fontSize: 13
+        });
+      }
+      openModal('modal-sticker');
+    }
+
+    function downloadStickerPNG() {
+      const boxId = document.getElementById('sticker-id').textContent;
+      const zone = document.getElementById('sticker-zone').textContent;
+      const title = document.getElementById('sticker-title').textContent;
+      const qrCanvas = document.querySelector('#sticker-qr-box canvas');
+      const barcodeSvg = document.getElementById('sticker-barcode-svg');
+      const out = document.createElement('canvas');
+      out.width = 480; out.height = 600;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 480, 600);
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 8; ctx.strokeRect(12, 12, 456, 576);
+      ctx.fillStyle = '#090d16';
+      ctx.font = 'bold 34px monospace'; ctx.fillText(boxId, 32, 66);
+      ctx.font = 'bold 16px sans-serif'; ctx.fillText(zone, 32, 94);
+      ctx.font = 'bold 22px sans-serif'; ctx.fillText(title.slice(0, 32), 32, 136);
+      if (qrCanvas) ctx.drawImage(qrCanvas, 135, 165, 210, 210);
+      const xml = new XMLSerializer().serializeToString(barcodeSvg);
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, 75, 410, 330, 115);
+        const a = document.createElement('a');
+        a.download = `${boxId}-sticker.png`;
+        a.href = out.toDataURL('image/png');
+        a.click();
+      };
+      img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(xml)));
+    }
+
+    function renderBoxesView() {
+      const grid = document.getElementById('boxes-grid');
+      const q = (document.getElementById('box-search-input')?.value || '').toLowerCase().trim();
+      const filtered = state.boxes.filter(b => {
+        if (!q) return true;
+        const names = state.items.filter(i => i.boxId === b.id).map(i => i.name).join(' ');
+        return `${b.id} ${b.name} ${b.location} ${names}`.toLowerCase().includes(q);
+      });
+
+      grid.innerHTML = filtered.length ? filtered.map(box => {
+        const items = state.items.filter(i => i.boxId === box.id);
+        const total = items.reduce((s, i) => s + i.qty, 0);
+        const elim = items.filter(i => i.decision === 'eliminate').reduce((s, i) => s + i.qty, 0);
+        const active = box.id === state.activeBoxId;
+        return `
+          <div class="glass-card rounded-3xl p-4 flex flex-col justify-between gap-3 border ${active ? 'border-emerald-500/60' : 'border-slate-800'}">
+            <div onclick="openBoxDetailModal('${box.id}')" class="cursor-pointer space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">${box.id}</span>
+                <span class="text-[11px] text-slate-400">${escapeHTML(box.location)}</span>
+              </div>
+              <h3 class="font-extrabold text-base text-white">${escapeHTML(box.name)}</h3>
+              <div class="flex items-center gap-2 text-xs text-slate-400 pt-1">
+                <span class="font-mono font-bold text-slate-200">${total} items</span>
+                ${elim > 0 ? `<span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 font-bold text-[10px]">${elim} to eliminate</span>` : ''}
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
+              <button onclick="openStickerModal('${box.id}')" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">QR / Barcode</button>
+              <button onclick="setActiveBox('${box.id}'); switchTab('scan');" class="py-2 px-3 rounded-xl ${active ? 'bg-emerald-500 text-slate-950 font-extrabold' : 'bg-slate-900 text-emerald-400 border border-emerald-500/30 font-bold'} text-xs">${active ? 'Active Box' : 'Scan Into Box'}</button>
+            </div>
+          </div>
+        `;
+      }).join('') : `<div class="col-span-full glass-card rounded-2xl p-6 text-center text-sm text-slate-400">No matching boxes.</div>`;
+
+      renderExternalCodesList();
+    }
+
+    function renderExternalCodesList() {
+      const entries = Object.entries(state.externalCodes);
+      document.getElementById('external-codes-count').textContent = entries.length;
+      const list = document.getElementById('external-codes-list');
+      if (!entries.length) {
+        list.innerHTML = `<div class="text-xs text-slate-400">Scan or enter an external QR/barcode sticker in Scan & Batch to bind it here.</div>`;
+        return;
+      }
+      list.innerHTML = entries.map(([code, info]) => `
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+          <div class="min-w-0 truncate">
+            <span class="font-mono font-extrabold text-amber-300">${escapeHTML(code)}</span>
+            <span class="text-slate-400 mx-1.5">→</span>
+            <span class="font-bold text-white">${info.type === 'box' ? 'Box: ' + escapeHTML(info.name) : 'Item: ' + escapeHTML(info.name) + ' (' + (info.decision || 'keep') + ')'}</span>
+          </div>
+          <button onclick="delete state.externalCodes['${escapeHTML(code)}']; saveState(); renderExternalCodesList();" class="text-slate-500 hover:text-rose-400 shrink-0">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function setDeclutterFilter(decision) {
+      document.getElementById('declutter-decision-select').value = decision;
+      renderDeclutterView();
+    }
+
+    function renderDeclutterView() {
+      let all = 0, keep = 0, donate = 0, elim = 0;
+      state.items.forEach(i => {
+        all += i.qty;
+        if (i.decision === 'keep') keep += i.qty;
+        else if (i.decision === 'donate') donate += i.qty;
+        else if (i.decision === 'eliminate') elim += i.qty;
+      });
+      document.getElementById('count-all').textContent = all;
+      document.getElementById('count-keep').textContent = keep;
+      document.getElementById('count-donate').textContent = donate;
+      document.getElementById('count-eliminate').textContent = elim;
+
+      const q = (document.getElementById('declutter-search')?.value || '').toLowerCase().trim();
+      const filter = document.getElementById('declutter-decision-select')?.value || 'all';
+      const filtered = state.items.filter(item => {
+        if (filter !== 'all' && item.decision !== filter) return false;
+        if (!q) return true;
+        const box = state.boxes.find(b => b.id === item.boxId);
+        return `${item.name} ${item.boxId} ${box ? box.name + ' ' + box.location : ''} ${item.decision}`.toLowerCase().includes(q);
+      });
+
+      document.getElementById('declutter-items-list').innerHTML = filtered.length
+        ? filtered.map(i => renderInventoryCard(i, true)).join('')
+        : `<div class="glass-card rounded-2xl p-8 text-center text-sm text-slate-400">No items match this filter.</div>`;
+    }
+
+    function renderInventoryCard(item, showBoxBadge) {
+      const box = state.boxes.find(b => b.id === item.boxId);
+      return `
+        <div class="p-3 rounded-2xl bg-slate-900/95 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${item.thumb
+                ? `<img src="${item.thumb}" class="w-11 h-11 rounded-xl object-cover border border-slate-700 shrink-0" />`
+                : `<div class="w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-mono text-[10px] text-slate-400 shrink-0">ITEM</div>`
+              }
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-white truncate">${escapeHTML(item.name)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                  ${showBoxBadge ? `<span class="font-mono text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">${item.boxId}${box ? ' • ' + escapeHTML(box.location) : ''}</span>` : ''}
+                  <span class="text-[10px] text-slate-400">${item.source}${item.code ? ' • ' + escapeHTML(item.code) : ''}</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="changeSavedItemQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold text-sm">−</button>
+              <span class="font-mono text-xs font-bold w-6 text-center">${item.qty}</span>
+              <button onclick="changeSavedItemQty('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold text-sm">+</button>
+              <button onclick="removeSavedItem('${item.id}')" class="ml-1 p-1.5 rounded-lg text-slate-500 hover:text-rose-400">✕</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-1 pt-1.5 border-t border-slate-800/70">
+            <button onclick="setSavedItemDecision('${item.id}', 'keep')" class="px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${item.decision === 'keep' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'}">Keep</button>
+            <button onclick="setSavedItemDecision('${item.id}', 'donate')" class="px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${item.decision === 'donate' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'}">Donate</button>
+            <button onclick="setSavedItemDecision('${item.id}', 'eliminate')" class="px-2.5 py-0.5 rounded-lg text-[10px] font-bold ${item.decision === 'eliminate' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400'}">Eliminate</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function changeSavedItemQty(id, delta) {
+      const it = state.items.find(i => i.id === id);
+      if (!it) return;
+      it.qty += delta;
+      if (it.qty <= 0) state.items = state.items.filter(i => i.id !== id);
+      saveState(); renderBoxesView(); renderDeclutterView();
+      if (!document.getElementById('modal-box-detail').classList.contains('hidden')) openBoxDetailModal(it.boxId);
+    }
+
+    function setSavedItemDecision(id, decision) {
+      const it = state.items.find(i => i.id === id);
+      if (!it) return;
+      it.decision = decision;
+      saveState(); renderBoxesView(); renderDeclutterView();
+      if (!document.getElementById('modal-box-detail').classList.contains('hidden')) openBoxDetailModal(it.boxId);
+    }
+
+    function removeSavedItem(id) {
+      const it = state.items.find(i => i.id === id);
+      const boxId = it?.boxId;
+      state.items = state.items.filter(i => i.id !== id);
+      saveState(); renderBoxesView(); renderDeclutterView();
+      if (boxId && !document.getElementById('modal-box-detail').classList.contains('hidden')) openBoxDetailModal(boxId);
+    }
+
+    // CSV & JSON Import/Export
+    function exportCSV() {
+      const headers = ['Box ID', 'Box Name', 'Location', 'Item Name', 'Qty', 'Decision', 'Source', 'Code'];
+      const rows = state.items.map(i => {
+        const b = state.boxes.find(x => x.id === i.boxId) || { name: '', location: '' };
+        return [i.boxId, b.name, b.location, i.name, i.qty, i.decision.toUpperCase(), i.source, i.code || '']
+          .map(v => `"${String(v).replace(/"/g, '""')}"`).join(',');
+      });
+      triggerDownload(new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' }), `boxscan-inventory.csv`);
+      showToast('Exported CSV!', 'sky');
+    }
+
+    function importCSV(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const lines = ev.target.result.split(/\r?\n/).filter(Boolean);
+        if (lines.length < 2) return;
+        let imported = 0;
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g)?.map(c => c.replace(/^"|"$/g, '').replace(/""/g, '"')) || [];
+          const boxId = (cols[0] || state.activeBoxId || 'BOX-101').trim().toUpperCase();
+          const boxName = (cols[1] || `Box ${boxId}`).trim();
+          const location = (cols[2] || 'Imported').trim();
+          const name = (cols[3] || '').trim();
+          const qty = parseInt(cols[4], 10) || 1;
+          const decRaw = (cols[5] || 'keep').toLowerCase();
+          const decision = ['keep', 'donate', 'eliminate'].includes(decRaw) ? decRaw : 'keep';
+          const code = (cols[7] || '').trim();
+
+          if (!state.boxes.some(b => b.id === boxId)) {
+            state.boxes.push({ id: boxId, name: boxName, location });
+          }
+          if (name) {
+            state.items.unshift({ id: 'csv-' + Date.now() + '-' + i, boxId, name, qty, decision, source: 'CSV Import', code, thumb: '' });
+            if (code) state.externalCodes[code] = { type: 'item', boxId, name, qty, decision };
+            imported++;
+          }
+        }
+        saveState(); syncHeaderBox(); renderBoxesView(); renderDeclutterView();
+        showToast(`Imported ${imported} items from CSV!`, 'emerald');
+      };
+      reader.readAsText(file);
+    }
+
+    function exportJSON() {
+      triggerDownload(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }), `boxscan-backup.json`);
+      showToast('Exported JSON backup!', 'emerald');
+    }
+
+    function importJSON(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = (ev) => {
+        try {
+          const d = JSON.parse(ev.target.result);
+          if (d && Array.isArray(d.boxes) && Array.isArray(d.items)) {
+            state = { activeBoxId: d.activeBoxId || 'BOX-101', boxes: d.boxes, items: d.items, externalCodes: d.externalCodes || {} };
+            saveState(); syncHeaderBox(); renderBoxesView(); renderDeclutterView();
+            showToast('Restored JSON backup!', 'emerald');
+          }
+        } catch (err) {
+          showToast('Invalid JSON file.', 'amber');
+        }
+      };
+      r.readAsText(file);
+    }
+
+    function resetAllData() {
+      state = {
+        activeBoxId: 'BOX-101',
+        boxes: [{ id: 'BOX-101', name: 'Main Box', location: 'General' }],
+        items: [],
+        externalCodes: {}
+      };
+      saveState(); syncHeaderBox(); renderBoxesView(); renderDeclutterView();
+      showToast('Reset to fresh BOX-101.', 'sky');
+    }
+
+    function downloadStandaloneApp() {
+      const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      triggerDownload(new Blob([html], { type: 'text/html' }), 'index.html');
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function switchTab(tab) {
+      ['scan', 'boxes', 'declutter'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`nav-${t}`).className = t === tab
+          ? 'flex flex-col items-center justify-center py-2 rounded-2xl bg-emerald-500/15 text-emerald-400 font-extrabold text-xs transition'
+          : 'flex flex-col items-center justify-center py-2 rounded-2xl text-slate-400 hover:text-white font-semibold text-xs transition';
+      });
+      if (tab !== 'scan') stopCamera();
+      if (tab === 'boxes') renderBoxesView();
+      if (tab === 'declutter') renderDeclutterView();
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function showToast(msg, tone = 'emerald') {
+      const stack = document.getElementById('toast-stack');
+      const el = document.createElement('div');
+      const cls = tone === 'amber'
+        ? 'bg-amber-400 text-slate-950 border-amber-300'
+        : tone === 'sky'
+          ? 'bg-sky-400 text-slate-950 border-sky-300'
+          : 'bg-emerald-500 text-slate-950 border-emerald-400';
+      el.className = `${cls} border px-4 py-2.5 rounded-2xl font-extrabold text-xs shadow-xl transition-opacity duration-300`;
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2800);
+    }
+
+    function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+    function escapeHTML(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    window.addEventListener('load', () => {
+      loadState();
+      syncHeaderBox();
+      renderStagingQueue();
+      renderBoxesView();
+      renderDeclutterView();
+      initBackgroundAI();
+    });
+  </script>
+</body>
+</html>
